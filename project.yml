@@ -1,0 +1,62 @@
+name: FilzaTest
+options:
+  bundleIdPrefix: com.filzatest
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_ENABLE_OBJC_ARC: YES
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: FilzaTest
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+
+targets:
+  FilzaTest:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+        excludes:
+          - "**/*.hwx"
+          - "**/*.txt"
+          - "**/LICENSE"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.filzatest.app
+        PRODUCT_NAME: FilzaTest
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/FilzaTest-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/Sources"
+          - "$(SRCROOT)/Sources/terminus/krw"
+          - "$(SRCROOT)/Sources/terminus/kaslr"
+          - "$(SRCROOT)/Sources/terminus/kpf"
+          - "$(SRCROOT)/Sources/terminus/third_party/libgrabkernel2/include"
+          - "$(SRCROOT)/Sources/terminus/third_party/partial/include"
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - "$(inherited)"
+          - "grab_kernelcache=terminus_grab_kernelcache"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-Wl,-sectcreate,__HWX,__read,$(SRCROOT)/Sources/terminus/resources/read_template.hwx"
+          - "-Wl,-sectcreate,__HWX,__read_h12,$(SRCROOT)/Sources/terminus/resources/read_h12_template.hwx"
+          - "-Wl,-sectcreate,__HWX,__write_max,$(SRCROOT)/Sources/terminus/resources/write_max_template.hwx"
+          - "-Wl,-sectcreate,__HWX,__write_exact6,$(SRCROOT)/Sources/terminus/resources/write_exact6_template.hwx"
+          - "-Wl,-sectcreate,__HWX,__zero,$(SRCROOT)/Sources/terminus/resources/zero_template.hwx"
+          - "-Wl,-sectcreate,__HWX,__zero_h12,$(SRCROOT)/Sources/terminus/resources/zero_h12_template.hwx"
+          - "-Wl,-sectcreate,__HWX,__zero_h18,$(SRCROOT)/Sources/terminus/resources/zero_h18_template.hwx"
+          - "-lsandbox"
+          - "-lcompression"
+          - "-lz"
+    scheme:
+      gatherCoverageData: false
