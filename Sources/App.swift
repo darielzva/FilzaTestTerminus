@@ -206,6 +206,10 @@ struct ContentView: View {
     private func readLogTail() -> String {
         let url = documentsDir().appendingPathComponent("terminus_log.txt")
         guard let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty else { return "" }
+        // Cola del journal de carga ANE (errores del carrier al cargar).
+        let journalURL = documentsDir().appendingPathComponent("krw-load-journal.txt")
+        let journal = (try? String(contentsOf: journalURL, encoding: .utf8)) ?? ""
+        let journalTail = journal.count > 3000 ? String(journal.suffix(3000)) : journal
         let keyLines = text.components(separatedBy: "\n").filter {
             $0.contains("KPF PROFILE") || $0.contains("ane_subtype") ||
             $0.contains("carrier_sha") || $0.contains("RESTORE_REFRESH") ||
@@ -215,7 +219,8 @@ struct ContentView: View {
         let head = keyLines.isEmpty ? "" : keyLines.joined(separator: "\n") + "\n--- cola ---\n"
         let maxChars = 12000
         let tail = text.count > maxChars ? String(text.suffix(maxChars)) : text
-        return head + tail
+        let journalSection = journalTail.isEmpty ? "" : "\n--- krw-load-journal.txt (cola) ---\n" + journalTail
+        return head + tail + journalSection
     }
 
     private func documentsListing() -> String {

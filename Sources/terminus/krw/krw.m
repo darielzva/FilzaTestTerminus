@@ -3929,12 +3929,17 @@ static void KSLideLogToContext(void *opaque, const char *message) {
 
     // FilzaTest: bases del perfil derivado para comparar con las estáticas.
     [self emit:[NSString stringWithFormat:
-        @"KREAD PROFILE id=%s controlBase=0x%016llx dataBase=0x%016llx size=0x%lx slide=0x%llx sink=%u/%u ctx=%u/%u",
+        @"KREAD PROFILE id=%s controlBase=0x%016llx dataBase=0x%016llx size=0x%lx slide=0x%llx sink=%u/%u ctx=%u/%u staticBase=0x%016llx offC=0x%llx offD=0x%llx scratch=0x%016llx traceCtr=0x%016llx",
         _profile->identifier, (unsigned long long)_profile->hostVMInfo64ControlBase,
         (unsigned long long)_profile->hostVMInfo64DataBase,
         (unsigned long)_profile->hostVMInfo64Size, (unsigned long long)self.slide,
         _profile->readSinkLowPlane, _profile->readSinkHighPlane,
-        readContextLowPlane, readContextHighPlane]];
+        readContextLowPlane, readContextHighPlane,
+        (unsigned long long)_profile->staticKernelBase,
+        (unsigned long long)(_profile->hostVMInfo64ControlBase - _profile->staticKernelBase),
+        (unsigned long long)(_profile->hostVMInfo64DataBase - _profile->staticKernelBase),
+        (unsigned long long)_profile->scratchBase,
+        (unsigned long long)_profile->traceRingCounter]];
     [self emit:[NSString stringWithFormat:
         @"kread64 begin target=%@ relay=%@ control=%@ planes=%u/%u/%u/%u direct-copyout baseline_low=0x%08x baseline_high=0x%08x carrier_sha=%s baseline_saved=%d profiled_sink=1 redirect_route=%@ cache_mode=%@ setup_ms=%llu preflight_ms=%llu",
         Hex64(address), Hex64(relay), Hex64(control),
