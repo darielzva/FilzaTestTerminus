@@ -206,8 +206,15 @@ struct ContentView: View {
     private func readLogTail() -> String {
         let url = documentsDir().appendingPathComponent("terminus_log.txt")
         guard let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty else { return "" }
+        let keyLines = text.components(separatedBy: "\n").filter {
+            $0.contains("KPF PROFILE") || $0.contains("ane_subtype") ||
+            $0.contains("carrier_sha") || $0.contains("RESTORE_REFRESH") ||
+            $0.contains("redirect_route")
+        }
+        let head = keyLines.isEmpty ? "" : keyLines.joined(separator: "\n") + "\n--- cola ---\n"
         let maxChars = 12000
-        return text.count > maxChars ? String(text.suffix(maxChars)) : text
+        let tail = text.count > maxChars ? String(text.suffix(maxChars)) : text
+        return head + tail
     }
 
     private func documentsListing() -> String {

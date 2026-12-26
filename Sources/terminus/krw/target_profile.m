@@ -602,7 +602,13 @@ const KRWTargetProfile *KRWTargetProfileFromPatchfinder(
         // H12NativeReadCarrierMatchesProfile), así que el subtype 3 debe
         // elegir H12 aunque el sink no sea 235; sin esto, A13 en 27.0 cae
         // al carrier genérico, que no copia la lectura y nunca verifica.
-        if (hwxCPUSubtype == 3) {
+        // FilzaTest: por modelo además de por subtype — iPhone12,1/12,3/12,8
+        // son los A13 de las filas estáticas H12; en 24A437 el sink es 237 y
+        // el subtype reportado en runtime no pasó la condición anterior.
+        BOOL isA13Machine = [machine isEqualToString:@"iPhone12,1"] ||
+            [machine isEqualToString:@"iPhone12,3"] ||
+            [machine isEqualToString:@"iPhone12,8"];
+        if (isA13Machine || hwxCPUSubtype == 3) {
             family = KRWCarrierFamilyH12;
         } else if (strstr(k->aneInterface, "AppleH11ANEInterface") &&
             k->readSinkLowPlane == 235) {
