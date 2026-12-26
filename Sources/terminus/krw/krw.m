@@ -3927,6 +3927,14 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     BOOL beforeSaved = DurableWriteData(
         [self relayArtifactURL:@"krw-relay-before.bin"], relayBefore);
 
+    // FilzaTest: bases del perfil derivado para comparar con las estáticas.
+    [self emit:[NSString stringWithFormat:
+        @"KREAD PROFILE id=%s controlBase=0x%016llx dataBase=0x%016llx size=0x%lx slide=0x%llx sink=%u/%u ctx=%u/%u",
+        _profile->identifier, (unsigned long long)_profile->hostVMInfo64ControlBase,
+        (unsigned long long)_profile->hostVMInfo64DataBase,
+        (unsigned long)_profile->hostVMInfo64Size, (unsigned long long)self.slide,
+        _profile->readSinkLowPlane, _profile->readSinkHighPlane,
+        readContextLowPlane, readContextHighPlane]];
     [self emit:[NSString stringWithFormat:
         @"kread64 begin target=%@ relay=%@ control=%@ planes=%u/%u/%u/%u direct-copyout baseline_low=0x%08x baseline_high=0x%08x carrier_sha=%s baseline_saved=%d profiled_sink=1 redirect_route=%@ cache_mode=%@ setup_ms=%llu preflight_ms=%llu",
         Hex64(address), Hex64(relay), Hex64(control),
@@ -4074,6 +4082,26 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         restoreVerified = restoreIssued && relayRestored &&
             RelayBytesEqual(relayBefore, relayRestored,
                             _profile->hostVMInfo64Size);
+        // FilzaTest: qué qwords difieren entre el snapshot previo y el
+        // restaurado (diagnóstico para builds sin perfil estático).
+        if (relayBefore && relayRestored) {
+            NSMutableString *diffs = [NSMutableString string];
+            NSUInteger diffCount = 0;
+            NSUInteger lim = relayBefore.length < relayRestored.length ? relayBefore.length : relayRestored.length;
+            for (NSUInteger off = 0; off + 8 <= lim; off += 8) {
+                uint64_t a = Read64(relayBefore, off);
+                uint64_t b = Read64(relayRestored, off);
+                if (a != b) {
+                    ++diffCount;
+                    if (diffCount <= 16) {
+                        [diffs appendFormat:@" +%02lx:%llx!%llx", (unsigned long)off,
+                            (unsigned long long)a, (unsigned long long)b];
+                    }
+                }
+            }
+            [self emit:[NSString stringWithFormat:
+                @"KREAD RESTORE_DIFF count=%lu%@", (unsigned long)diffCount, diffs]];
+        }
         // A completed read can republish owned lanes after the first restore
         // batch. Compare the snapshot, reapply only differing qwords, and
         // bound the retry count.
@@ -4149,6 +4177,25 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             restoreVerified = refreshFreezeCurrent && relayRearmedCheck &&
                 RelayBytesEqual(relayRearmed, relayRearmedCheck,
                                 _profile->hostVMInfo64Size);
+            // FilzaTest: discrepancias entre las dos copias congeladas.
+            if (relayRearmed && relayRearmedCheck) {
+                NSMutableString *diffs = [NSMutableString string];
+                NSUInteger diffCount = 0;
+                NSUInteger lim = relayRearmed.length < relayRearmedCheck.length ? relayRearmed.length : relayRearmedCheck.length;
+                for (NSUInteger off = 0; off + 8 <= lim; off += 8) {
+                    uint64_t a = Read64(relayRearmed, off);
+                    uint64_t b = Read64(relayRearmedCheck, off);
+                    if (a != b) {
+                        ++diffCount;
+                        if (diffCount <= 16) {
+                            [diffs appendFormat:@" +%02lx:%llx!%llx", (unsigned long)off,
+                                (unsigned long long)a, (unsigned long long)b];
+                        }
+                    }
+                }
+                [self emit:[NSString stringWithFormat:
+                    @"KREAD RESTORE_REFRESH_DIFF count=%lu%@", (unsigned long)diffCount, diffs]];
+            }
             if (relayRearmedCheck) relayRestored = relayRearmedCheck;
 
             // Leave the shared cache in its normal, unfrozen state even when

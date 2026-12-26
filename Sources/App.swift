@@ -209,7 +209,8 @@ struct ContentView: View {
         let keyLines = text.components(separatedBy: "\n").filter {
             $0.contains("KPF PROFILE") || $0.contains("ane_subtype") ||
             $0.contains("carrier_sha") || $0.contains("RESTORE_REFRESH") ||
-            $0.contains("redirect_route")
+            $0.contains("redirect_route") || $0.contains("DIFF count") ||
+            $0.contains("KREAD PROFILE") || $0.contains("H12_COUNT")
         }
         let head = keyLines.isEmpty ? "" : keyLines.joined(separator: "\n") + "\n--- cola ---\n"
         let maxChars = 12000
