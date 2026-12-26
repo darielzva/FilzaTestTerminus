@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Darwin
 
 @main
@@ -36,6 +37,7 @@ struct ContentView: View {
     @State private var entries: [Entry] = []
     @State private var history: [String] = []
     @State private var browseError = ""
+    @State private var diag = ""
 
     private var machine: String { sysctlString("hw.machine") }
     private var build: String { sysctlString("kern.osversion") }
@@ -80,13 +82,26 @@ struct ContentView: View {
                 Text("Estado: \(status)")
                     .font(.system(size: 13, weight: .semibold))
                 if !detail.isEmpty {
-                    Text(detail)
-                        .font(.system(size: 12, design: .monospaced))
+                    ScrollView {
+                        Text(detail)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 240)
+                    .padding(8)
+                    .background(Color.gray.opacity(0.15))
+                    .cornerRadius(8)
+                    Button("Copiar diagnóstico") {
+                        UIPasteboard.general.string = detail + "\n\n" + diag
+                    }
+                    .font(.caption)
+                }
+                if !diag.isEmpty {
+                    Text(diag)
+                        .font(.system(size: 11, design: .monospaced))
                         .textSelection(.enabled)
-                        .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.gray.opacity(0.15))
-                        .cornerRadius(8)
                 }
 
                 if escaped {
@@ -166,17 +181,44 @@ struct ContentView: View {
             }()
             DispatchQueue.main.async {
                 running = false
-                detail = last
+                let tail = self.readLogTail()
+                detail = tail.isEmpty ? last : last + "\n\n--- terminus_log.txt (cola) ---\n" + tail
+                diag = self.documentsListing()
                 if ret == 0 {
                     escaped = true
                     status = "OK: fuera del sandbox."
                     load()
+                } else if cachedOnly {
+                    escaped = false
+                    status = "Sin tokens cacheados en este arranque: primero tiene que funcionar «Ejecutar escape»."
                 } else {
                     escaped = false
-                    status = "Falló (código \(ret))."
+                    status = "Falló (código \(ret)). Detalle completo abajo."
                 }
             }
         }
+    }
+
+    private func documentsDir() -> URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    private func readLogTail() -> String {
+        let url = documentsDir().appendingPathComponent("terminus_log.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty else { return "" }
+        let maxChars = 12000
+        return text.count > maxChars ? String(text.suffix(maxChars)) : text
+    }
+
+    private func documentsListing() -> String {
+        let dir = documentsDir()
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return "" }
+        let lines = names.sorted().map { name -> String in
+            let size = (try? FileManager.default.attributesOfItem(
+                atPath: dir.appendingPathComponent(name).path)[.size] as? NSNumber)?.int64Value ?? -1
+            return "\(name)  \(size >= 0 ? ByteCountFormatter.string(fromByteCount: size, countStyle: .file) : "?")"
+        }
+        return "Documents:\n" + lines.joined(separator: "\n")
     }
 
     private func load() {

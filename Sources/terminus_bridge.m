@@ -116,8 +116,18 @@ int terminus_sandbox_escape(void) {
             writeToURL:attemptsURL atomically:YES encoding:NSUTF8StringEncoding
                  error:nil];
 
+        // FilzaTest: además de NSLog, el log completo se guarda línea a
+        // línea en Documents/terminus_log.txt para leerlo desde la app
+        // (en el dispositivo no hay consola adjunta).
+        [NSFileManager.defaultManager removeItemAtURL:StateURL(@"terminus_log.txt") error:nil];
         krw_log_block_t logger = ^(NSString *line) {
             NSLog(@"[Terminus] %@", line);
+            NSURL *logURL = StateURL(@"terminus_log.txt");
+            FILE *f = fopen(logURL.fileSystemRepresentation, "a");
+            if (f) {
+                fprintf(f, "%s\n", line.UTF8String);
+                fclose(f);
+            }
         };
         int status = krw_init(logger);
         if (status == KRWStatusSlideStaged) status = krw_init(logger);

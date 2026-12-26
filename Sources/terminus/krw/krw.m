@@ -25,6 +25,13 @@
 #import <string.h>
 #import <unistd.h>
 
+// FilzaTest: el kernel de iOS 27 devuelve 104 palabras (0x1a0 bytes) en
+// HOST_VM_INFO64 aunque el SDK de compilación sea anterior (su struct es
+// más chica). Se fija el conteo en 104 para que todos los buffers de este
+// archivo sean del tamaño real del runtime, no del header del SDK.
+#undef HOST_VM_INFO64_COUNT
+#define HOST_VM_INFO64_COUNT 104
+
 static NSString *const KRWErrorDomain = @"com.0xjohnny.krw";
 
 static const uint64_t kScratchChildAOffset = 0x800ULL;
@@ -406,7 +413,7 @@ static NSData *HostVMInfo64Copy(NSUInteger calls,
                                 kern_return_t *lastReturn,
                                 mach_msg_type_number_t *lastCount) {
     if (calls == 0) calls = 1;
-    vm_statistics64_data_t stats = {0};
+    uint32_t stats[HOST_VM_INFO64_COUNT] = {0};
     kern_return_t kr = KERN_FAILURE;
     mach_msg_type_number_t count = 0;
     for (NSUInteger i = 0; i < calls; ++i) {
@@ -2190,7 +2197,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         dispatch_group_async(keepalive,
                              dispatch_get_global_queue(
                                  QOS_CLASS_USER_INITIATED, 0), ^{
-            vm_statistics64_data_t stats;
+            uint32_t stats[HOST_VM_INFO64_COUNT];
             while (gKRWZeroRelayKeepalive) {
                 memset(&stats, 0, sizeof(stats));
                 mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
