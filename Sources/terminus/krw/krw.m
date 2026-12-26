@@ -3868,6 +3868,21 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             Hex64(relay), Hex64(relay + 0x28), gateCount,
             gateCount <= 0x100]];
         if (gateCount > 0x100) {
+            // FilzaTest (iPhone12,3/24A437): en 27.2 el word +0x70 es cero,
+            // pero en 24A437 trae un contador (0x2f14) y el gate rechaza
+            // antes de leer. Se pone en cero (mitad baja); 0x70 entra en
+            // restoreOffsets para devolver el valor original al restaurar.
+            uint64_t origGate = Read64(relayBefore, 0x70);
+            NSError *zeroError = nil;
+            BOOL zeroed = [self bootstrapWrite64AtAddress:relay + 0x70
+                                                    value:(origGate & 0xffffffff00000000ULL)
+                                                    error:&zeroError];
+            [self emit:[NSString stringWithFormat:
+                @"H12_COUNT_ZEROED relay=%@ orig=0x%016llx zeroed=%d",
+                Hex64(relay + 0x70), (unsigned long long)origGate, zeroed]];
+            if (zeroed) gateCount = 0;
+        }
+        if (gateCount > 0x100) {
             NSError *ignored = nil;
             if (!_readPrimeOnly) {
                 [self zero64AtAddress:control + 8 error:&ignored];
@@ -3976,7 +3991,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     // republish the combined high/count qword at +0x90 while the metadata
     // restores are still running; no model load follows the final +0x90
     // restore before the frozen-cache verification snapshot.
-    const NSUInteger restoreOffsets[] = {0, 0xa0, 0xa8, 0xc0, 0x48, 0x90};
+    // FilzaTest: +0x70 incluido para devolver el gate count original en
+    // builds donde no es cero de forma natural (24A437).
+    const NSUInteger restoreOffsets[] = {0, 0xa0, 0xa8, 0xc0, 0x48, 0x90, 0x70};
     BOOL restoreIssued = YES;
     NSError *firstRestoreError = nil;
     uint64_t restoreStart = mach_absolute_time();
