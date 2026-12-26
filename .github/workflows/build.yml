@@ -17,7 +17,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          XCODE=$(ls -d /Applications/Xcode_2*.app /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$XCODE" ]; then XCODE=/Applications/Xcode.app; fi
           sudo xcode-select -s "$XCODE" && xcodebuild -version
 
