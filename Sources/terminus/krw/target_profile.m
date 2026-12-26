@@ -596,7 +596,15 @@ const KRWTargetProfile *KRWTargetProfileFromPatchfinder(
     if (family == KRWCarrierFamilyAutomatic) {
         // A16 still reports H11, but its 237/238 sink cannot use the sealed
         // H12 carrier's 235/236 maps. Select by the derived geometry too.
-        if (strstr(k->aneInterface, "AppleH11ANEInterface") &&
+        // FilzaTest: las filas estáticas de A13 (iPhone12,x) usan subtype 3
+        // con el carrier H12 nativo. En 27.0 el sink de A13 es 237/238 y el
+        // paso de parcheo ya reescribe esos registros (ver
+        // H12NativeReadCarrierMatchesProfile), así que el subtype 3 debe
+        // elegir H12 aunque el sink no sea 235; sin esto, A13 en 27.0 cae
+        // al carrier genérico, que no copia la lectura y nunca verifica.
+        if (hwxCPUSubtype == 3) {
+            family = KRWCarrierFamilyH12;
+        } else if (strstr(k->aneInterface, "AppleH11ANEInterface") &&
             k->readSinkLowPlane == 235) {
             family = KRWCarrierFamilyH12;
         } else {
