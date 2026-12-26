@@ -210,16 +210,24 @@ struct ContentView: View {
         let journalURL = documentsDir().appendingPathComponent("krw-load-journal.txt")
         let journal = (try? String(contentsOf: journalURL, encoding: .utf8)) ?? ""
         let journalTail = journal.count > 3000 ? String(journal.suffix(3000)) : journal
+        let jLines = journal.components(separatedBy: "\n")
+        let loadOK = jLines.filter { $0.contains("loaded=1") }.count
+        let loadFailLines = jLines.filter { $0.contains("loaded=0") }
+        let journalSummary = loadOK + loadFailLines.count == 0 ? "" :
+            "ANE loads ok=\(loadOK) fail=\(loadFailLines.count)\n" +
+            loadFailLines.prefix(3).joined(separator: "\n") + "\n"
         let keyLines = text.components(separatedBy: "\n").filter {
             $0.contains("KPF PROFILE") || $0.contains("ane_subtype") ||
             $0.contains("carrier_sha") || $0.contains("RESTORE_REFRESH") ||
             $0.contains("redirect_route") || $0.contains("DIFF count") ||
-            $0.contains("KREAD PROFILE") || $0.contains("H12_COUNT")
+            $0.contains("KREAD PROFILE") || $0.contains("H12_COUNT") ||
+            $0.contains("FOOTPRINT")
         }
         let head = keyLines.isEmpty ? "" : keyLines.joined(separator: "\n") + "\n--- cola ---\n"
         let maxChars = 12000
         let tail = text.count > maxChars ? String(text.suffix(maxChars)) : text
-        let journalSection = journalTail.isEmpty ? "" : "\n--- krw-load-journal.txt (cola) ---\n" + journalTail
+        let journalSection = journalTail.isEmpty ? "" :
+            "\n--- krw-load-journal.txt resumen+cola ---\n" + journalSummary + journalTail
         return head + tail + journalSection
     }
 

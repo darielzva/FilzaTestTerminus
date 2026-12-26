@@ -1,6 +1,7 @@
 #import "terminus_bridge.h"
 
 #import <Foundation/Foundation.h>
+#import <mach/mach.h>
 #import <fcntl.h>
 #import <sys/sysctl.h>
 #import <unistd.h>
@@ -22,6 +23,26 @@ static NSURL *StateURL(NSString *name) {
         URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask]
         .firstObject;
     return [documents URLByAppendingPathComponent:name];
+}
+
+// FilzaTest: huella de memoria del proceso (residente) para correlacionar
+// los fallos ANE "no memory" con la presión de memoria de la app.
+static void LogFootprint(NSString *label) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO,
+                  (task_info_t)&info, &count) == KERN_SUCCESS) {
+        NSString *line = [NSString stringWithFormat:
+            @"FOOTPRINT %@ resident=%.1fMB virtual=%.1fMB",
+            label, info.resident_size / 1048576.0,
+            info.virtual_size / 1048576.0];
+        NSLog(@"[Terminus] %@", line);
+        FILE *f = fopen(StateURL(@"terminus_log.txt").fileSystemRepresentation, "a");
+        if (f) {
+            fprintf(f, "%s\n", line.UTF8String);
+            fclose(f);
+        }
+    }
 }
 
 // Tokens are keyed to the boot they were issued in.
@@ -129,6 +150,7 @@ int terminus_sandbox_escape(void) {
                 fclose(f);
             }
         };
+        LogFootprint(@"start");
         int status = krw_init(logger);
         if (status == KRWStatusSlideStaged) status = krw_init(logger);
         if (status != KRWStatusOK) {
@@ -140,6 +162,7 @@ int terminus_sandbox_escape(void) {
             return -1;
         }
 
+        LogFootprint(@"after-init");
         NSString *failure = nil;
         NSDictionary<NSString *, NSString *> *tokens = krw_sandbox_issue_tokens(
             @[@"/", @"/private/var"], logger, &failure);

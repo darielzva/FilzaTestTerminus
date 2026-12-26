@@ -259,11 +259,14 @@ static BOOL KRWIsTransientResourceError(NSError *error) {
            ![seen containsObject:[NSValue valueWithNonretainedObject:cursor]]) {
         [seen addObject:[NSValue valueWithNonretainedObject:cursor]];
         if ([cursor.domain isEqualToString:@"com.apple.appleneuralengine"] &&
-            (cursor.code == 54 || cursor.code == 6)) {
+            (cursor.code == 54 || cursor.code == 6 || cursor.code == 53)) {
             // 54 is the pinned transient resource error. 6 is the
             // createProgramInstance refusal observed on 24B156 when the
             // larger H12 read carrier arrives while zero-carrier programs
             // are still inside their post-load unload window.
+            // FilzaTest: 53 ("no memory") observed on iPhone12,3/24A437
+            // after many rapid loads; treat as transient so the existing
+            // retry/backoff window can drain instead of failing the load.
             return YES;
         }
         id next = cursor.userInfo[NSUnderlyingErrorKey];
