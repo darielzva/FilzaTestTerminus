@@ -8,6 +8,7 @@
 #import <stdatomic.h>
 #import <stdio.h>
 #import <sys/sysctl.h>
+#import <time.h>
 #import <unistd.h>
 
 static NSString *const KRWTransportErrorDomain = @"com.0xjohnny.krw.transport";
@@ -16,6 +17,12 @@ static const NSUInteger KRWPendingUnloadHighWater = 4;
 static const useconds_t KRWLoadRetryDelayUS = 400 * 1000;
 static const int64_t KRWUnloadDelayNS = 1500 * NSEC_PER_MSEC;
 static _Atomic int64_t gKRWUnloadDelayNS = 1500 * NSEC_PER_MSEC;
+// FilzaTest: cortacircuitos ante fallos ANE consecutivos (p. ej. pool sin
+// memoria en iPhone12,3/24A437 tras varias corridas). Tras 16 fallos
+// seguidos deja de intentar cargar por 30 s en vez de requemar ~2 s por
+// escritura durante minutos; al vencer la ventana se reintenta de cero.
+static _Atomic int64_t gKRWConsecutiveLoadFailures = 0;
+static _Atomic int64_t gKRWCircuitOpenUntil = 0;
 static const NSTimeInterval KRWLoadAdmissionTimeout = 30.0;
 static const NSTimeInterval KRWCloneLoadTimeout = 60.0;
 static BOOL gKRWLoadJournalBuffered = NO;
@@ -267,6 +274,24 @@ static BOOL KRWIsTransientResourceError(NSError *error) {
             // FilzaTest: 53 ("no memory") observed on iPhone12,3/24A437
             // after many rapid loads; treat as transient so the existing
             // retry/backoff window can drain instead of failing the load.
+            return YES;
+        }
+        id next = cursor.userInfo[NSUnderlyingErrorKey];
+        cursor = [next isKindOfClass:NSError.class] ? next : nil;
+    }
+    return NO;
+}
+
+// FilzaTest: el 53 ("no memory") necesita más ventana que el delay fijo
+// de 400 ms para que drenen las descargas pendientes del pool ANE.
+static BOOL KRWIsANENoMemoryError(NSError *error) {
+    NSMutableSet<NSValue *> *seen = [NSMutableSet set];
+    NSError *cursor = error;
+    while (cursor &&
+           ![seen containsObject:[NSValue valueWithNonretainedObject:cursor]]) {
+        [seen addObject:[NSValue valueWithNonretainedObject:cursor]];
+        if ([cursor.domain isEqualToString:@"com.apple.appleneuralengine"] &&
+            cursor.code == 53) {
             return YES;
         }
         id next = cursor.userInfo[NSUnderlyingErrorKey];
@@ -1185,6 +1210,18 @@ static BOOL KRWDirectLoadClonedModel(
             for (NSUInteger attempt = 1;
                  attempt <= KRWLoadRetryLimit; ++attempt) {
                 attempts = attempt;
+                // FilzaTest: cortacircuitos tras fallos ANE consecutivos.
+                int64_t circuitUntil = atomic_load(&gKRWCircuitOpenUntil);
+                if (circuitUntil > (int64_t)time(NULL)) {
+                    KRWAppendLoadJournal([NSString stringWithFormat:
+                        @"CIRCUIT_SKIP seq=%lu tag=%@ open_until=%lld",
+                        (unsigned long)_sequence, tag, (long long)circuitUntil]);
+                    break;
+                }
+                if (circuitUntil != 0) {
+                    atomic_store(&gKRWCircuitOpenUntil, 0);
+                    atomic_store(&gKRWConsecutiveLoadFailures, 0);
+                }
                 loadError = nil;
                 caught = nil;
                 KRWAppendLoadJournal([NSString stringWithFormat:
@@ -1204,6 +1241,18 @@ static BOOL KRWDirectLoadClonedModel(
                     (unsigned long)_sequence, (unsigned long)attempt, tag,
                     loaded, caught != nil,
                     caught ? caught.description : KRWErrorChain(loadError)]);
+                // FilzaTest: contador de fallos seguidos para el cortacircuitos.
+                if (loaded) {
+                    atomic_store(&gKRWConsecutiveLoadFailures, 0);
+                } else if (!caught) {
+                    int64_t fails = atomic_fetch_add(&gKRWConsecutiveLoadFailures, 1) + 1;
+                    if (fails >= 16) {
+                        atomic_store(&gKRWCircuitOpenUntil, (int64_t)time(NULL) + 30);
+                        KRWAppendLoadJournal([NSString stringWithFormat:
+                            @"CIRCUIT_OPEN seq=%lu consecutive=%lld tag=%@",
+                            (unsigned long)_sequence, (long long)fails, tag]);
+                    }
+                }
                 // Socket setup accepts this failure only after its own
                 // copyout and exact relay-restore checks. A second ANE load
                 // cannot improve a store that already reached the relay.
@@ -1228,12 +1277,20 @@ static BOOL KRWDirectLoadClonedModel(
                         (unsigned long)(KRWLoadRetryLimit - attempt)]);
                     break;
                 }
+                // FilzaTest: backoff exponencial para el 53 (no memory):
+                // 400ms, 800ms, 1600ms, 3200ms para drenar el pool ANE.
+                useconds_t retryDelayUS = KRWLoadRetryDelayUS;
+                if (KRWIsANENoMemoryError(loadError)) {
+                    NSUInteger shift = attempt - 1;
+                    if (shift > 3) shift = 3;
+                    retryDelayUS = KRWLoadRetryDelayUS << shift;
+                }
                 KRWAppendLoadJournal([NSString stringWithFormat:
                     @"RETRY seq=%lu completed_attempt=%lu next_attempt=%lu delay_ms=%u reason=no-ane-resources",
                     (unsigned long)_sequence, (unsigned long)attempt,
                     (unsigned long)(attempt + 1),
-                    (unsigned int)(KRWLoadRetryDelayUS / 1000)]);
-                usleep(KRWLoadRetryDelayUS);
+                    (unsigned int)(retryDelayUS / 1000)]);
+                usleep(retryDelayUS);
             }
             uint64_t loadEnded = mach_continuous_time();
             static mach_timebase_info_data_t timebase;
