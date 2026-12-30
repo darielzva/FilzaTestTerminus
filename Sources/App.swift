@@ -112,6 +112,12 @@ struct ContentView: View {
                                 load()
                             }
                         }
+                        Button("Apps") {
+                            history.append(path)
+                            path = "/private/var/mobile/Containers/Data/Application"
+                            load()
+                        }
+                        .font(.caption)
                         Text(path)
                             .font(.system(size: 12, weight: .bold))
                             .lineLimit(1)
